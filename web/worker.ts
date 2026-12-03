@@ -1,0 +1,122 @@
+import type { PageViewport, RenderedPage, Reply, Request } from './protocol.js'
+
+interface NativeBitmap {
+  readonly prepareMs: number
+  readonly rasterMs: number
+  viewport(): PageViewport
+  takePixels(): Uint8Array<ArrayBuffer>
+  free(): void
+}
+
+interface NativeDocument {
+  readonly pageCount: number
+  getViewport(page: number, scale: number, dpr: number, width: number, height: number): PageViewport
+  renderPage(page: number, scale: number, dpr: number, width: number, height: number): NativeBitmap
+  free(): void
+}
+
+interface WasmModule {
+  default(): Promise<unknown>
+  WasmDocument: new (bytes: Uint8Array<ArrayBuffer>) => NativeDocument
+}
+
+const scope = globalThis as unknown as DedicatedWorkerGlobalScope
+const documents = new Map<number, Promise<NativeDocument>>()
+let runtime: Promise<WasmModule> | undefined
+
+function supportsSimd(): boolean {
+  // (module (func (result v128) v128.const i32x4 0 0 0 0))
+  const probe = new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0,
+    1, 5, 1, 96, 0, 1, 123,
+    3, 2, 1, 0,
+    10, 22, 1, 20, 0, 253, 12,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11,
+  ])
+  return WebAssembly.validate(probe)
+}
+
+async function loadModule(): Promise<WasmModule> {
+  const url = supportsSimd()
+    ? new URL('./wasm/simd/hayro_js.js', import.meta.url)
+    : new URL('./wasm/standard/hayro_js.js', import.meta.url)
+  const module = await import(url.href) as WasmModule
+  await module.default()
+  return module
+}
+
+async function render(page: NativeBitmap): Promise<RenderedPage> {
+  const start = performance.now()
+  try {
+    const viewport = page.viewport()
+    const { prepareMs, rasterMs } = page
+    const pixels = page.takePixels()
+    const rgba = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength)
+    const bitmap = await createImageBitmap(
+      new ImageData(rgba, viewport.pixelWidth, viewport.pixelHeight),
+    )
+    return {
+      viewport,
+      bitmap,
+      timings: { prepareMs, rasterMs, bitmapMs: performance.now() - start },
+    }
+  } finally {
+    page.free()
+  }
+}
+
+function reply(message: Reply, transfer: Transferable[] = []) {
+  scope.postMessage(message, transfer)
+}
+
+scope.onmessage = async ({ data }: MessageEvent<Request>) => {
+  const { id, documentId } = data
+  try {
+    if (data.kind === 'open') {
+      const module = runtime ??= loadModule().catch((error) => {
+        runtime = undefined
+        throw error
+      })
+      const bytes = data.bytes
+      const pending = module.then(({ WasmDocument }) => new WasmDocument(new Uint8Array(bytes)))
+      documents.set(documentId, pending)
+      try {
+        const pdf = await pending
+        if (documents.has(documentId)) {
+          reply({ id, value: { pageCount: pdf.pageCount, bytes } }, [bytes])
+        }
+      } catch (error) {
+        documents.delete(documentId)
+        throw error
+      }
+      return
+    }
+    const pending = documents.get(documentId)
+    if (data.kind === 'close') {
+      documents.delete(documentId)
+      if (pending) (await pending).free()
+      return
+    }
+    if (!pending) throw new Error('The PDF document is not open')
+    const pdf = await pending
+    if (!documents.has(documentId)) return
+    if (!Number.isSafeInteger(data.index) || data.index < 0 || data.index >= pdf.pageCount) {
+      throw new Error('Page index is out of range')
+    }
+
+    if (data.pixelSize && (data.pixelSize.length !== 2 ||
+        !data.pixelSize.every((size) => Number.isInteger(size) && size >= 1 && size <= 65535))) {
+      throw new Error('Pixel dimensions must be integers from 1 to 65535')
+    }
+    const [width, height] = data.pixelSize ?? [0, 0]
+    if (data.kind === 'viewport') {
+      const value = pdf.getViewport(data.index, data.scale, data.dpr, width, height)
+      reply({ id, value })
+    } else {
+      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height))
+      reply({ id, value }, [value.bitmap])
+    }
+  } catch (error) {
+    reply({ id, error: error instanceof Error ? error.message : String(error) })
+  }
+}

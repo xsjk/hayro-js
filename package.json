@@ -1,0 +1,23 @@
+{
+  "name": "@xsjk/hayro",
+  "version": "0.1.0",
+  "description": "Browser PDF rasterization powered by Hayro and Vello",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:xsjk/hayro-js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build": "npm run build:wasm -- --clean && tsc -p tsconfig.json && node scripts/notices.mjs",
+    "build:wasm": "node scripts/build-wasm.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

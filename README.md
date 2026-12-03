@@ -1,0 +1,51 @@
+# hayro-js
+
+Render PDF pages in a browser Worker using Vello CPU and a [Hayro fork with image, form and color conversion optimizations](https://github.com/xsjk/hayro/tree/repeated-content-perf).
+
+## Build and install
+
+Use the pinned Rust toolchain and Node.js 24 or later. Run these commands in the renderer checkout.
+
+```sh
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+npm ci
+npm run build
+npm pack
+```
+
+Install the resulting archive from your app with
+`npm install /path/to/xsjk-hayro-0.1.0.tgz`.
+Without a bundler, serve the package's entire `dist/` directory and import
+`index.js` by URL.
+
+## Browser API
+
+```js
+import { openPdf } from '@xsjk/hayro'
+
+const pdf = await openPdf(await file.arrayBuffer())
+const { bitmap, viewport } = await pdf.renderPage(0, { dpr: window.devicePixelRatio })
+canvas.width = bitmap.width
+canvas.height = bitmap.height
+canvas.style.width = `${viewport.width}px`
+canvas.style.height = `${viewport.height}px`
+canvas.getContext('2d').drawImage(bitmap, 0, 0)
+bitmap.close()
+pdf.close()
+```
+
+Page indices start at zero. `openPdf` transfers the input buffer to the Worker.
+Use `pdf.getViewport()` and `transformPoint()` to map PDF and CSS coordinates.
+Set `pixelSize` to request exact raster dimensions.
+
+## Browser workers
+
+Each page renders in one Worker. Concurrent requests can use a second Worker
+on browsers that report at least two cores. The renderer selects SIMD WASM
+where supported and falls back to standard WASM.
+
+## License
+
+hayro-js is licensed under MIT. [LICENSE](LICENSE)
+
+Bundled dependency licenses and credits are in `dist/THIRD-PARTY-NOTICES.txt`.

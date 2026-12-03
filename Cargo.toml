@@ -1,0 +1,29 @@
+[package]
+name = "hayro-js"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+description = "PDF page rasterization with Hayro and Vello"
+repository = "https://github.com/xsjk/hayro-js"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+hayro = "=0.9.0"
+self_cell = "1.2.2"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde-wasm-bindgen = "0.6.5"
+wasm-bindgen = "=0.2.130"
+
+[patch.crates-io]
+hayro = { git = "https://github.com/xsjk/hayro.git", rev = "2ebe372d7174af0fdb81d332fbd9a798a8f91d96" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
