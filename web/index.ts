@@ -12,10 +12,14 @@ import type {
 
 export type { Matrix, PageViewport, Point, RenderedPage, RenderOptions }
 
+export type PdfPage = {
+  getViewport(options?: RenderOptions): Promise<PageViewport>
+  render(options?: RenderOptions): Promise<RenderedPage>
+}
+
 export type PdfDocument = {
   readonly pageCount: number
-  getViewport(page: number, options?: RenderOptions): Promise<PageViewport>
-  renderPage(page: number, options?: RenderOptions): Promise<RenderedPage>
+  getPage(pageIndex: number): PdfPage
   close(): void
 }
 
@@ -150,10 +154,18 @@ export async function openPdf(bytes: ArrayBuffer): Promise<PdfDocument> {
 
   return {
     pageCount,
-    getViewport: (index, { scale = 1, dpr = 1, pixelSize } = {}) =>
-      request({ kind: 'viewport', index, scale, dpr, pixelSize }),
-    renderPage: (index, { scale = 1, dpr = 1, pixelSize } = {}) =>
-      request({ kind: 'render', index, scale, dpr, pixelSize }),
+    getPage(pageIndex) {
+      if (!source) throw new Error('The PDF document is closed')
+      if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= pageCount) {
+        throw new Error('Page index is out of range')
+      }
+      return {
+        getViewport: ({ scale = 1, dpr = 1, pixelSize } = {}) =>
+          request({ kind: 'viewport', index: pageIndex, scale, dpr, pixelSize }),
+        render: ({ scale = 1, dpr = 1, pixelSize } = {}) =>
+          request({ kind: 'render', index: pageIndex, scale, dpr, pixelSize }),
+      }
+    },
     close() {
       source = undefined
       for (const client of clients) client.close(documentId)

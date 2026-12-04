@@ -24,7 +24,8 @@ Without a bundler, serve the package's entire `dist/` directory and import
 import { openPdf } from '@xsjk/hayro'
 
 const pdf = await openPdf(await file.arrayBuffer())
-const { bitmap, viewport } = await pdf.renderPage(0, { dpr: window.devicePixelRatio })
+const page = pdf.getPage(0)
+const { bitmap, viewport } = await page.render({ dpr: window.devicePixelRatio })
 canvas.width = bitmap.width
 canvas.height = bitmap.height
 canvas.style.width = `${viewport.width}px`
@@ -34,9 +35,13 @@ bitmap.close()
 pdf.close()
 ```
 
-Page indices start at zero. `openPdf` transfers the input buffer to the Worker.
-Use `pdf.getViewport()` and `transformPoint()` to map PDF and CSS coordinates.
-Set `pixelSize` to request exact raster dimensions.
+Page indices start at zero and `pdf.pageCount` gives the number of pages.
+`openPdf` transfers the input buffer to the Worker.
+Reuse the same page handle to render at different `scale`, `dpr`, or `pixelSize`
+values. Set `pixelSize` to request exact raster dimensions. Use
+`page.getViewport()` and `transformPoint()` to map PDF and CSS
+coordinates. Call `pdf.close()` to release the document and invalidate its page
+handles.
 
 ## Browser workers
 

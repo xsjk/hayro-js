@@ -23,7 +23,7 @@ export type RenderOptions = {
 export type RenderedPage = {
   bitmap: ImageBitmap
   viewport: PageViewport
-  timings: { prepareMs: number; flushMs?: number; rasterMs: number; bitmapMs: number }
+  timings: { prepareMs: number; rasterMs: number; bitmapMs: number }
 }
 
 type PageRequest = { index: number; scale: number; dpr: number; pixelSize?: RenderOptions['pixelSize'] }
