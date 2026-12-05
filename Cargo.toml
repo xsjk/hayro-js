@@ -20,7 +20,7 @@ serde-wasm-bindgen = "0.6.5"
 wasm-bindgen = "=0.2.130"
 
 [patch.crates-io]
-hayro = { git = "https://github.com/xsjk/hayro.git", rev = "84046a41f4dd5dda133a50d467fd7b70b2137890" }
+hayro = { git = "https://github.com/xsjk/hayro.git", rev = "4d4efe602c2657f7410657b589554899939c094b" }
 
 [profile.release]
 lto = "thin"

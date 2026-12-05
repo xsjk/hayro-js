@@ -4,7 +4,7 @@ interface NativeBitmap {
   readonly prepareMs: number
   readonly rasterMs: number
   viewport(): PageViewport
-  takePixels(): Uint8Array<ArrayBuffer>
+  readonly pixelsOffset: number
   free(): void
 }
 
@@ -16,13 +16,16 @@ interface NativeDocument {
 }
 
 interface WasmModule {
-  default(): Promise<unknown>
+  default(): Promise<{ memory: WebAssembly.Memory }>
   WasmDocument: new (bytes: Uint8Array<ArrayBuffer>) => NativeDocument
 }
 
+type NativeRuntime = Pick<WasmModule, 'WasmDocument'> & { memory: WebAssembly.Memory }
+type OpenDocument = { pdf: NativeDocument; memory: WebAssembly.Memory }
+
 const scope = globalThis as unknown as DedicatedWorkerGlobalScope
-const documents = new Map<number, Promise<NativeDocument>>()
-let runtime: Promise<WasmModule> | undefined
+const documents = new Map<number, Promise<OpenDocument>>()
+let runtime: Promise<NativeRuntime> | undefined
 
 function supportsSimd(): boolean {
   // (module (func (result v128) v128.const i32x4 0 0 0 0))
@@ -36,30 +39,30 @@ function supportsSimd(): boolean {
   return WebAssembly.validate(probe)
 }
 
-async function loadModule(): Promise<WasmModule> {
+async function loadModule(): Promise<NativeRuntime> {
   const url = supportsSimd()
     ? new URL('./wasm/simd/hayro_js.js', import.meta.url)
     : new URL('./wasm/standard/hayro_js.js', import.meta.url)
   const module = await import(url.href) as WasmModule
-  await module.default()
-  return module
+  const { memory } = await module.default()
+  return { WasmDocument: module.WasmDocument, memory }
 }
 
-async function render(page: NativeBitmap): Promise<RenderedPage> {
+function render(page: NativeBitmap, memory: WebAssembly.Memory): Promise<RenderedPage> {
   const start = performance.now()
   try {
     const viewport = page.viewport()
-    const { prepareMs, rasterMs } = page
-    const pixels = page.takePixels()
-    const rgba = new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, pixels.byteLength)
-    const bitmap = await createImageBitmap(
-      new ImageData(rgba, viewport.pixelWidth, viewport.pixelHeight),
-    )
-    return {
+    const { prepareMs, rasterMs, pixelsOffset } = page
+    const { pixelWidth, pixelHeight } = viewport
+    const pixels = new Uint8ClampedArray(memory.buffer, pixelsOffset, pixelWidth * pixelHeight * 4)
+    // createImageBitmap snapshots ImageData before returning its promise.
+    return createImageBitmap(new ImageData(pixels, pixelWidth, pixelHeight), {
+      premultiplyAlpha: 'none',
+    }).then(bitmap => ({
       viewport,
       bitmap,
       timings: { prepareMs, rasterMs, bitmapMs: performance.now() - start },
-    }
+    }))
   } finally {
     page.free()
   }
@@ -82,10 +85,13 @@ scope.onmessage = async ({ data }: MessageEvent<Request>) => {
         throw error
       })
       const bytes = data.bytes
-      const pending = module.then(({ WasmDocument }) => new WasmDocument(new Uint8Array(bytes)))
+      const pending = module.then(({ WasmDocument, memory }) => ({
+        pdf: new WasmDocument(new Uint8Array(bytes)),
+        memory,
+      }))
       documents.set(documentId, pending)
       try {
-        const pdf = await pending
+        const { pdf } = await pending
         if (documents.has(documentId)) {
           reply({ id, value: { pageCount: pdf.pageCount, bytes } }, [bytes])
         }
@@ -98,11 +104,11 @@ scope.onmessage = async ({ data }: MessageEvent<Request>) => {
     const pending = documents.get(documentId)
     if (data.kind === 'close') {
       documents.delete(documentId)
-      if (pending) (await pending).free()
+      if (pending) (await pending).pdf.free()
       return
     }
     if (!pending) throw new Error('The PDF document is not open')
-    const pdf = await pending
+    const { pdf, memory } = await pending
     if (!documents.has(documentId)) return
     if (!Number.isSafeInteger(data.index) || data.index < 0 || data.index >= pdf.pageCount) {
       throw new Error('Page index is out of range')
@@ -124,7 +130,7 @@ scope.onmessage = async ({ data }: MessageEvent<Request>) => {
       const value = pdf.getViewport(data.index, data.scale, data.dpr, width, height)
       reply({ id, value })
     } else {
-      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height, x, y))
+      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height, x, y), memory)
       reply({ id, value }, [value.bitmap])
     }
   } catch (error) {

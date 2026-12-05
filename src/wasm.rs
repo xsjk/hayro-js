@@ -79,9 +79,9 @@ impl WasmBitmap {
         serde_wasm_bindgen::to_value(&self.bitmap.viewport).map_err(|error| error.into())
     }
 
-    #[wasm_bindgen(js_name = takePixels)]
-    pub fn take_pixels(&mut self) -> Vec<u8> {
-        std::mem::take(&mut self.bitmap.rgba)
+    #[wasm_bindgen(getter, js_name = pixelsOffset)]
+    pub fn pixels_offset(&self) -> usize {
+        self.bitmap.rgba.as_ptr() as usize
     }
 }
 
