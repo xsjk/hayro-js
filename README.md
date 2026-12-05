@@ -1,6 +1,6 @@
 # hayro-js
 
-Render PDF pages in a browser Worker using Vello CPU and a [Hayro fork with image, form and color conversion optimizations](https://github.com/xsjk/hayro/tree/repeated-content-perf).
+Render PDF pages in a browser Worker using Vello CPU and a [Hayro fork with bounded page preparation and image caches](https://github.com/xsjk/hayro/tree/page-display-list-cache).
 
 ## Build and install
 

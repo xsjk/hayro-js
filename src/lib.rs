@@ -11,7 +11,7 @@ use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::peniko::ImageAlphaType;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
-use hayro::{RenderCache, RenderSettings};
+use hayro::{PageRenderer, RenderSettings};
 use self_cell::self_cell;
 
 #[cfg(target_arch = "wasm32")]
@@ -22,7 +22,7 @@ self_cell! {
     struct CachedDocument {
         owner: Pdf,
         #[not_covariant]
-        dependent: RenderCache,
+        dependent: PageRenderer,
     }
 }
 
@@ -96,7 +96,7 @@ impl Document {
     pub fn open(bytes: Vec<u8>) -> Result<Self, RenderError> {
         let pdf = Pdf::new(bytes).map_err(|_| RenderError::InvalidPdf)?;
         Ok(Self {
-            inner: CachedDocument::new(pdf, |_| RenderCache::new()),
+            inner: CachedDocument::new(pdf, |_| PageRenderer::new(InterpreterSettings::default())),
         })
     }
 
@@ -165,10 +165,8 @@ impl Document {
                     ..Default::default()
                 },
             );
-            hayro::render_into(
+            cache.render_into(
                 page,
-                cache,
-                &InterpreterSettings::default(),
                 &RenderSettings::default(),
                 &mut context,
                 raster_transform * Affine::new(viewport.pdf_to_css),
