@@ -123,7 +123,7 @@ impl Document {
         page_index: usize,
         options: RenderOptions,
     ) -> Result<Bitmap, RenderError> {
-        self.render_with(page_index, options, || {})
+        self.render_with(page_index, options, None, || {})
             .map(|(bitmap, _)| bitmap)
     }
 
@@ -131,6 +131,7 @@ impl Document {
         &self,
         page_index: usize,
         options: RenderOptions,
+        origin: Option<[u32; 2]>,
         measure: impl Fn() -> T,
     ) -> Result<(Bitmap, [T; 2]), RenderError> {
         self.inner.with_dependent(|pdf, cache| {
@@ -139,6 +140,23 @@ impl Document {
                 .get(page_index)
                 .ok_or(RenderError::InvalidPage)?;
             let viewport = viewport(page, page_index, options)?;
+            let raster_transform = if let Some([x, y]) = origin {
+                let width = (viewport.width * options.dpr).ceil();
+                let height = (viewport.height * options.dpr).ceil();
+                if !width.is_finite()
+                    || !height.is_finite()
+                    || f64::from(x) + f64::from(viewport.pixel_width) > width
+                    || f64::from(y) + f64::from(viewport.pixel_height) > height
+                {
+                    return Err(RenderError::InvalidDimensions);
+                }
+                Affine::translate((-f64::from(x), -f64::from(y))) * Affine::scale(options.dpr)
+            } else {
+                Affine::scale_non_uniform(
+                    f64::from(viewport.pixel_width) / viewport.width,
+                    f64::from(viewport.pixel_height) / viewport.height,
+                )
+            };
             let mut context = RenderContext::new_with(
                 viewport.pixel_width,
                 viewport.pixel_height,
@@ -147,17 +165,13 @@ impl Document {
                     ..Default::default()
                 },
             );
-            let transform = Affine::scale_non_uniform(
-                f64::from(viewport.pixel_width) / viewport.width,
-                f64::from(viewport.pixel_height) / viewport.height,
-            ) * Affine::new(viewport.pdf_to_css);
             hayro::render_into(
                 page,
                 cache,
                 &InterpreterSettings::default(),
                 &RenderSettings::default(),
                 &mut context,
-                transform,
+                raster_transform * Affine::new(viewport.pdf_to_css),
             );
             let prepared_at = measure();
 

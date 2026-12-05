@@ -47,11 +47,14 @@ impl WasmDocument {
         dpr: f64,
         width: u16,
         height: u16,
+        x: Option<u32>,
+        y: Option<u32>,
     ) -> Result<WasmBitmap, JsValue> {
         let started_at = now();
+        let origin = x.zip(y).map(|(x, y)| [x, y]);
         let (bitmap, [prepared_at, rasterized_at]) = self
             .0
-            .render_with(page, options(scale, dpr, width, height), now)
+            .render_with(page, options(scale, dpr, width, height), origin, now)
             .map_err(js_error)?;
         Ok(WasmBitmap {
             bitmap,

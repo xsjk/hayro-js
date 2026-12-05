@@ -13,7 +13,7 @@ import type {
 export type { Matrix, PageViewport, Point, RenderedPage, RenderOptions }
 
 export type PdfPage = {
-  getViewport(options?: RenderOptions): Promise<PageViewport>
+  getViewport(options?: Omit<RenderOptions, 'region'>): Promise<PageViewport>
   render(options?: RenderOptions): Promise<RenderedPage>
 }
 
@@ -162,8 +162,8 @@ export async function openPdf(bytes: ArrayBuffer): Promise<PdfDocument> {
       return {
         getViewport: ({ scale = 1, dpr = 1, pixelSize } = {}) =>
           request({ kind: 'viewport', index: pageIndex, scale, dpr, pixelSize }),
-        render: ({ scale = 1, dpr = 1, pixelSize } = {}) =>
-          request({ kind: 'render', index: pageIndex, scale, dpr, pixelSize }),
+        render: ({ scale = 1, dpr = 1, pixelSize, region } = {}) =>
+          request({ kind: 'render', index: pageIndex, scale, dpr, pixelSize, region }),
       }
     },
     close() {

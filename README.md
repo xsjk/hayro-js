@@ -13,8 +13,8 @@ npm run build
 npm pack
 ```
 
-Install the resulting archive from your app with
-`npm install /path/to/xsjk-hayro-0.1.0.tgz`.
+Use `npm install @xsjk/hayro` in your app, or install the archive produced by
+`npm pack` for a local build.
 Without a bundler, serve the package's entire `dist/` directory and import
 `index.js` by URL.
 
@@ -42,6 +42,10 @@ values. Set `pixelSize` to request exact raster dimensions. Use
 `page.getViewport()` and `transformPoint()` to map PDF and CSS
 coordinates. Call `pdf.close()` to release the document and invalidate its page
 handles.
+
+Use `page.render({ scale, dpr, region: [x, y, width, height] })` to render part of
+the scaled page at the given `dpr`. The region is in device pixels and replaces
+`pixelSize`. The returned CSS viewport still describes the full page.
 
 ## Browser workers
 

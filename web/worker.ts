@@ -11,7 +11,7 @@ interface NativeBitmap {
 interface NativeDocument {
   readonly pageCount: number
   getViewport(page: number, scale: number, dpr: number, width: number, height: number): PageViewport
-  renderPage(page: number, scale: number, dpr: number, width: number, height: number): NativeBitmap
+  renderPage(page: number, scale: number, dpr: number, width: number, height: number, x?: number, y?: number): NativeBitmap
   free(): void
 }
 
@@ -104,16 +104,22 @@ scope.onmessage = async ({ data }: MessageEvent<Request>) => {
       throw new Error('Page index is out of range')
     }
 
-    if (data.pixelSize && (data.pixelSize.length !== 2 ||
-        !data.pixelSize.every((size) => Number.isInteger(size) && size >= 1 && size <= 65535))) {
+    const region = data.kind === 'render' ? data.region : undefined
+    if (region && (data.pixelSize || region.length !== 4 ||
+        !region.slice(0, 2).every((offset) => Number.isInteger(offset) && offset >= 0 && offset <= 0xffffffff))) {
+      throw new Error('A render region requires nonnegative integer offsets and cannot be combined with pixelSize')
+    }
+    const size = region ? region.slice(2) : data.pixelSize
+    if (size && (size.length !== 2 ||
+        !size.every((length) => Number.isInteger(length) && length >= 1 && length <= 65535))) {
       throw new Error('Pixel dimensions must be integers from 1 to 65535')
     }
-    const [width, height] = data.pixelSize ?? [0, 0]
+    const [width, height] = size ?? [0, 0]
     if (data.kind === 'viewport') {
       const value = pdf.getViewport(data.index, data.scale, data.dpr, width, height)
       reply({ id, value })
     } else {
-      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height))
+      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height, region?.[0], region?.[1]))
       reply({ id, value }, [value.bitmap])
     }
   } catch (error) {

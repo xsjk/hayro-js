@@ -18,6 +18,8 @@ export type RenderOptions = {
   dpr?: number
   /** Exact raster dimensions. The CSS viewport is unchanged. */
   pixelSize?: readonly [width: number, height: number]
+  /** Render a region in device pixels from the top-left of the scaled page. */
+  region?: readonly [x: number, y: number, width: number, height: number]
 }
 
 export type RenderedPage = {
@@ -32,7 +34,7 @@ export type Operation =
   | { kind: 'open'; bytes: ArrayBuffer }
   | { kind: 'close' }
   | ({ kind: 'viewport' } & PageRequest)
-  | ({ kind: 'render' } & PageRequest)
+  | ({ kind: 'render'; region?: RenderOptions['region'] } & PageRequest)
 
 export type Request = Operation & { id: number; documentId: number }
 
