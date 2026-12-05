@@ -69,6 +69,10 @@ function reply(message: Reply, transfer: Transferable[] = []) {
   scope.postMessage(message, transfer)
 }
 
+function isIntegerInRange(value: number | undefined, min: number, max: number) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+}
+
 scope.onmessage = async ({ data }: MessageEvent<Request>) => {
   const { id, documentId } = data
   try {
@@ -105,21 +109,22 @@ scope.onmessage = async ({ data }: MessageEvent<Request>) => {
     }
 
     const region = data.kind === 'render' ? data.region : undefined
+    const [x, y, regionWidth, regionHeight] = region ?? []
     if (region && (data.pixelSize || region.length !== 4 ||
-        !region.slice(0, 2).every((offset) => Number.isInteger(offset) && offset >= 0 && offset <= 0xffffffff))) {
+        !isIntegerInRange(x, 0, 0xffffffff) || !isIntegerInRange(y, 0, 0xffffffff))) {
       throw new Error('A render region requires nonnegative integer offsets and cannot be combined with pixelSize')
     }
-    const size = region ? region.slice(2) : data.pixelSize
+    const size = region ? [regionWidth, regionHeight] : data.pixelSize
+    const [width = 0, height = 0] = size ?? []
     if (size && (size.length !== 2 ||
-        !size.every((length) => Number.isInteger(length) && length >= 1 && length <= 65535))) {
+        !isIntegerInRange(width, 1, 65535) || !isIntegerInRange(height, 1, 65535))) {
       throw new Error('Pixel dimensions must be integers from 1 to 65535')
     }
-    const [width, height] = size ?? [0, 0]
     if (data.kind === 'viewport') {
       const value = pdf.getViewport(data.index, data.scale, data.dpr, width, height)
       reply({ id, value })
     } else {
-      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height, region?.[0], region?.[1]))
+      const value = await render(pdf.renderPage(data.index, data.scale, data.dpr, width, height, x, y))
       reply({ id, value }, [value.bitmap])
     }
   } catch (error) {
